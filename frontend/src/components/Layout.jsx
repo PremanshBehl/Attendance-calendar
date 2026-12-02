@@ -4,9 +4,18 @@ import { useAuth } from '../context/AuthContext';
 
 export default function Layout({ navItems, activeTab, onSelectTab, onOpenPasswordModal, children }) {
   const { user, logout } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 768 : false
+  );
 
   const initial = user?.name ? user.name.charAt(0).toUpperCase() : '?';
+
+  function handleNavClick(id) {
+    onSelectTab(id);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setCollapsed(true);
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -44,6 +53,9 @@ export default function Layout({ navItems, activeTab, onSelectTab, onOpenPasswor
       </header>
 
       <div className="app-body">
+        {!collapsed && (
+          <div className="mobile-drawer-backdrop" onClick={() => setCollapsed(true)} />
+        )}
         <aside className={`sidebar ${collapsed ? 'collapsed' : ''}`}>
           <nav className="drawer-nav">
             {navItems.map((item) => {
@@ -54,7 +66,7 @@ export default function Layout({ navItems, activeTab, onSelectTab, onOpenPasswor
                   type="button"
                   title={item.label}
                   className={`drawer-link ${activeTab === item.id ? 'active' : ''}`}
-                  onClick={() => onSelectTab(item.id)}
+                  onClick={() => handleNavClick(item.id)}
                 >
                   <Icon size={19} style={{ flexShrink: 0 }} />
                   {!collapsed && <span>{item.label}</span>}

@@ -508,11 +508,58 @@ tbody tr:hover td { background: var(--bg-subtle); }
   to { opacity: 1; }
 }
 
+.mobile-drawer-backdrop {
+  display: none;
+}
+
 @media (max-width: 768px) {
   .company-title { display: none; }
   .user-chip-text { display: none; }
   .form-grid-2 { grid-template-columns: 1fr; }
-  .topbar { padding: 10px 16px; }
+  .topbar { padding: 10px 14px; }
+  .brand-wrap img { height: 32px; }
+  .main-content { padding: 16px 12px 36px; }
+  .card { padding: 16px 14px; margin-bottom: 16px; border-radius: var(--radius-md); }
+  .stats-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 16px; }
+  .stat-card { padding: 14px; }
+  .stat-value { font-size: 1.45rem; }
+  .filter-bar { grid-template-columns: 1fr; }
+  .calendar-grid { gap: 4px; }
+  .cal-day { font-size: 0.74rem; max-height: 44px; }
+  .timer-digits { font-size: 1.1rem; }
+  .modal-box { padding: 20px 16px; max-height: 90vh; overflow-y: auto; }
+  .toast-stack { left: 12px; right: 12px; bottom: 12px; }
+  .toast-item { min-width: 0; width: 100%; }
+  .mode-toggle-group { display: flex; width: 100%; }
+  .mode-pill { flex: 1; justify-content: center; padding: 9px 10px; }
+
+  .mobile-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    top: 63px;
+    background: rgba(15, 23, 42, 0.35);
+    backdrop-filter: blur(2px);
+    z-index: 190;
+  }
+
+  .sidebar {
+    position: fixed;
+    top: 63px;
+    left: 0;
+    bottom: 0;
+    height: calc(100vh - 63px);
+    z-index: 200;
+    box-shadow: var(--shadow-lg);
+    transform: translateX(0);
+    transition: transform 0.22s ease;
+  }
+
+  .sidebar.collapsed {
+    width: 248px;
+    transform: translateX(-100%);
+    pointer-events: none;
+  }
 }
 
 /* ─── Animated Attendance Window Countdown ──────────────── */
