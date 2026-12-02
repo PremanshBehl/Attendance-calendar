@@ -39,6 +39,18 @@ async function seedDatabase() {
 
 async function connectDatabase() {
   await mongoose.connect(MONGODB_URI);
+
+  // Drop legacy email_1 index if an older project shared the same MongoDB database
+  try {
+    const indexes = await User.collection.indexes();
+    if (indexes.some((idx) => idx.name === 'email_1')) {
+      await User.collection.dropIndex('email_1');
+      console.log('Dropped legacy email_1 index on users collection');
+    }
+  } catch {
+    // Collection may not exist yet on a fresh database
+  }
+
   await seedDatabase();
   console.log('MongoDB connected & seeded');
 }
