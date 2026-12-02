@@ -87,7 +87,7 @@ async function listAllLeaves(req, res, next) {
       .lean();
 
     const formatted = rows
-      .filter((r) => r.userId && r.userId.role === 'employee')
+      .filter((r) => r.userId)
       .map(formatLeaveRecord);
 
     res.json({ leaves: formatted });
@@ -108,6 +108,9 @@ async function reviewLeave(req, res, next) {
     const leave = await LeaveApplication.findById(id);
     if (!leave) {
       return res.status(404).json({ error: 'Leave application not found.' });
+    }
+    if (leave.userId.toString() === req.user.id) {
+      return res.status(403).json({ error: 'Another admin must review your own leave application.' });
     }
     if (leave.status !== 'pending') {
       return res.status(400).json({ error: `Leave application is already ${leave.status}.` });

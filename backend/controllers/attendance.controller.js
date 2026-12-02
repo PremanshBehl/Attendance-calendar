@@ -87,16 +87,16 @@ async function getStats(req, res, next) {
     await finalizeExpiredLeaves();
     const todayISO = localToday();
 
-    const employees = await User.find({ role: 'employee' }).select('_id').lean();
-    const empIds = employees.map((e) => e._id);
+    const allUsers = await User.find({}).select('_id').lean();
+    const userIds = allUsers.map((u) => u._id);
 
     const [present, absent, pendingLeaves] = await Promise.all([
-      AttendanceRecord.countDocuments({ userId: { $in: empIds }, date: todayISO, status: 'present' }),
-      AttendanceRecord.countDocuments({ userId: { $in: empIds }, date: todayISO, status: 'absent' }),
-      LeaveApplication.countDocuments({ userId: { $in: empIds }, status: 'pending' }),
+      AttendanceRecord.countDocuments({ userId: { $in: userIds }, date: todayISO, status: 'present' }),
+      AttendanceRecord.countDocuments({ userId: { $in: userIds }, date: todayISO, status: 'absent' }),
+      LeaveApplication.countDocuments({ userId: { $in: userIds }, status: 'pending' }),
     ]);
 
-    const total = employees.length;
+    const total = allUsers.length;
     res.json({
       total,
       present,
@@ -124,7 +124,7 @@ async function listAllAttendance(req, res, next) {
       .lean();
 
     let formatted = rows
-      .filter((r) => r.userId && r.userId.role === 'employee')
+      .filter((r) => r.userId)
       .map((r) => formatAttendanceRecord(r));
 
     if (name) {

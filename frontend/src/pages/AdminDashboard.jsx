@@ -18,12 +18,15 @@ import {
   MapPin,
   CheckCircle2,
   XCircle,
+  CalendarPlus,
+  FileText,
 } from 'lucide-react';
 import Layout from '../components/Layout';
 import ChangePasswordModal from '../components/ChangePasswordModal';
 import AttendanceCalendar from '../components/AttendanceCalendar';
 import WindowCountdown from '../components/WindowCountdown';
 import { apiFetch, localToday } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 
 const NAV_ITEMS = [
@@ -37,6 +40,7 @@ const NAV_ITEMS = [
 ];
 
 export default function AdminDashboard() {
+  const { user: currentUser } = useAuth();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState('overview');
   const [pwModalOpen, setPwModalOpen] = useState(false);
@@ -51,11 +55,17 @@ export default function AdminDashboard() {
   const [allRecordsForCal, setAllRecordsForCal] = useState([]);
   const [allLeavesForCal, setAllLeavesForCal] = useState([]);
 
-  // Admin's own attendance state
+  // Admin's own attendance & leave state
   const [myRecords, setMyRecords] = useState([]);
   const [myLeaves, setMyLeaves] = useState([]);
   const [myWorkMode, setMyWorkMode] = useState('office');
   const [myMarking, setMyMarking] = useState(false);
+  const [myLeaveModalOpen, setMyLeaveModalOpen] = useState(false);
+  const [myLeaveStart, setMyLeaveStart] = useState(localToday());
+  const [myLeaveEnd, setMyLeaveEnd] = useState(localToday());
+  const [myLeaveRemarks, setMyLeaveRemarks] = useState('');
+  const [myLeaveError, setMyLeaveError] = useState('');
+  const [mySubmittingLeave, setMySubmittingLeave] = useState(false);
 
   // Attendance filters & sort
   const [filterName, setFilterName] = useState('');
@@ -80,11 +90,12 @@ export default function AdminDashboard() {
   const [holidayDate, setHolidayDate] = useState('');
   const [holidayName, setHolidayName] = useState('');
 
-  // Add Employee modal + generated credentials copy box
+  // Add Employee / Admin modal + generated credentials copy box
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState('employee');
   const [addError, setAddError] = useState('');
   const [inviteMessage, setInviteMessage] = useState('');
 
@@ -219,12 +230,40 @@ export default function AdminDashboard() {
     loadLeaves(leaveFilter).catch(() => {});
   }, [leaveFilter]);
 
-  function buildCredentialMessage({ name, employeeId, username, password, isReset = false }) {
-    const portalUrl = window.location.origin;
-    if (isReset) {
-      return `Hello ${name},\nYour SAPL VISION Attendance Portal password has been reset.\nEmployee ID: ${employeeId}\nUsername: ${username}\nNew Password: ${password}\nPortal URL: ${portalUrl}\nPlease log in and change your password.`;
+  async function handleAdminApplyLeave(e) {
+    e.preventDefault();
+    setMyLeaveError('');
+    if (!myLeaveStart || !myLeaveEnd || !myLeaveRemarks.trim()) {
+      return setMyLeaveError('Please fill in From Date, To Date, and Remarks.');
     }
-    return `Welcome to Sensing Automations Private Limited (SAPL VISION)!\nYour attendance portal account is ready:\nEmployee ID: ${employeeId}\nUsername: ${username}\nTemporary Password: ${password}\nPortal URL: ${portalUrl}\nPlease log in and reset your password.`;
+    setMySubmittingLeave(true);
+    try {
+      await apiFetch('/api/leaves', {
+        method: 'POST',
+        body: JSON.stringify({
+          startDate: myLeaveStart,
+          endDate: myLeaveEnd,
+          remarks: myLeaveRemarks.trim(),
+        }),
+      });
+      showToast('Leave application submitted for another admin to approve!', 'success');
+      setMyLeaveModalOpen(false);
+      setMyLeaveRemarks('');
+      await Promise.all([loadMyAttendance(), loadLeaves(), loadOverviewAndEmployees()]);
+    } catch (err) {
+      setMyLeaveError(err.message);
+    } finally {
+      setMySubmittingLeave(false);
+    }
+  }
+
+  function buildCredentialMessage({ name, employeeId, username, password, role = 'employee', isReset = false }) {
+    const portalUrl = window.location.origin;
+    const roleLabel = role === 'admin' ? 'Admin' : 'Employee';
+    if (isReset) {
+      return `Hello ${name},\nYour SAPL VISION Attendance Portal password has been reset.\nEmployee ID: ${employeeId}\nRole: ${roleLabel}\nUsername: ${username}\nNew Password: ${password}\nPortal URL: ${portalUrl}\nPlease log in and change your password.`;
+    }
+    return `Welcome to Sensing Automations Private Limited (SAPL VISION)!\nYour attendance portal account is ready:\nEmployee ID: ${employeeId}\nRole: ${roleLabel}\nUsername: ${username}\nTemporary Password: ${password}\nPortal URL: ${portalUrl}\nPlease log in and reset your password.`;
   }
 
   async function copyText(text) {
@@ -249,6 +288,7 @@ export default function AdminDashboard() {
           name: newName.trim(),
           username: newUsername.trim() || undefined,
           password: newPassword.trim() || undefined,
+          role: newRole,
         }),
       });
       const msg = buildCredentialMessage({
@@ -256,9 +296,10 @@ export default function AdminDashboard() {
         employeeId: res.employee.employeeId,
         username: res.employee.username,
         password: res.generatedPassword,
+        role: res.employee.role,
       });
       setInviteMessage(msg);
-      showToast(`Employee ${res.employee.employeeId} created!`, 'success');
+      showToast(`${res.employee.role === 'admin' ? 'Admin' : 'Employee'} ${res.employee.employeeId} created!`, 'success');
       await loadOverviewAndEmployees();
     } catch (err) {
       setAddError(err.message);
@@ -411,12 +452,13 @@ export default function AdminDashboard() {
             setNewName('');
             setNewUsername('');
             setNewPassword('');
+            setNewRole('employee');
             setAddError('');
             setInviteMessage('');
             setAddModalOpen(true);
           }}
         >
-          <UserPlus size={17} /> Add Employee
+          <UserPlus size={17} /> Add Staff / Admin
         </button>
       </div>
 
@@ -473,7 +515,12 @@ export default function AdminDashboard() {
                     <tr key={emp.id}>
                       <td><strong>{emp.employeeId}</strong></td>
                       <td>
-                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{emp.name}</div>
+                        <div style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                          {emp.name}{' '}
+                          <span className={`badge ${emp.role === 'admin' ? 'badge-approved' : 'badge-mode'}`} style={{ marginLeft: 4 }}>
+                            {emp.role}
+                          </span>
+                        </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>@{emp.username}</div>
                       </td>
                       <td>
@@ -566,6 +613,79 @@ export default function AdminDashboard() {
                 </div>
               </div>
             )}
+
+            <div className="card">
+              <div className="card-header">
+                <span className="card-title">
+                  <FileText size={18} color="var(--brand-blue)" /> My Leave Applications
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    setMyLeaveStart(localToday());
+                    setMyLeaveEnd(localToday());
+                    setMyLeaveRemarks('');
+                    setMyLeaveError('');
+                    setMyLeaveModalOpen(true);
+                  }}
+                >
+                  <CalendarPlus size={16} /> Apply for Leave
+                </button>
+              </div>
+              <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
+                Admin leave applications require approval from another admin within <strong>{leaveExpiryDays} days</strong>.
+              </p>
+              {myLeaves.length === 0 ? (
+                <div style={{ fontSize: '0.84rem', color: 'var(--text-muted)' }}>No leave applications submitted yet.</div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {myLeaves.map((l) => (
+                    <div
+                      key={l.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 12,
+                        padding: '12px 14px',
+                        borderRadius: 'var(--radius-md)',
+                        background: 'var(--bg-subtle)',
+                        border: '1px solid var(--border)',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
+                          {l.startDate === l.endDate ? l.startDate : `${l.startDate} → ${l.endDate}`}
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: 2 }}>
+                          {l.remarks}
+                        </div>
+                        {l.adminRemarks && (
+                          <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: 3 }}>
+                            Admin note: {l.adminRemarks}
+                          </div>
+                        )}
+                      </div>
+                      <span
+                        className={`badge ${
+                          l.status === 'approved'
+                            ? 'badge-approved'
+                            : l.status === 'pending'
+                            ? 'badge-pending'
+                            : l.status === 'rejected'
+                            ? 'badge-absent'
+                            : 'badge-expired'
+                        }`}
+                      >
+                        {l.status}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <AttendanceCalendar records={myRecords} leaves={myLeaves} holidays={holidays} weeklyOffDays={weeklyOffDays} title="My Attendance Calendar" />
           </>
@@ -685,16 +805,22 @@ export default function AdminDashboard() {
                       </td>
                       <td>
                         {l.status === 'pending' ? (
-                          <button
-                            type="button"
-                            className="btn btn-primary btn-sm"
-                            onClick={() => {
-                              setReviewTarget(l);
-                              setAdminRemarks('');
-                            }}
-                          >
-                            Review
-                          </button>
+                          l.userId === currentUser?.id ? (
+                            <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                              Needs another admin
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              onClick={() => {
+                                setReviewTarget(l);
+                                setAdminRemarks('');
+                              }}
+                            >
+                              Review
+                            </button>
+                          )
                         ) : (
                           <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
                             {l.adminRemarks || '—'}
@@ -872,7 +998,12 @@ export default function AdminDashboard() {
                   employees.map((emp) => (
                     <tr key={emp.id}>
                       <td><strong>{emp.employeeId}</strong></td>
-                      <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>{emp.name}</td>
+                      <td style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
+                        {emp.name}{' '}
+                        <span className={`badge ${emp.role === 'admin' ? 'badge-approved' : 'badge-mode'}`} style={{ marginLeft: 4 }}>
+                          {emp.role}
+                        </span>
+                      </td>
                       <td>@{emp.username}</td>
                       <td>{emp.createdAt}</td>
                       <td>
@@ -880,7 +1011,7 @@ export default function AdminDashboard() {
                           <button
                             type="button"
                             className="btn btn-ghost btn-sm"
-                            title="Reset Employee Password"
+                            title="Reset Password"
                             onClick={() => {
                               setResetTarget(emp);
                               setResetCustomPw('');
@@ -889,14 +1020,16 @@ export default function AdminDashboard() {
                           >
                             <KeyRound size={14} /> Reset Password
                           </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost btn-sm"
-                            style={{ color: 'var(--red)' }}
-                            onClick={() => handleDeleteEmployee(emp)}
-                          >
-                            <Trash2 size={14} />
-                          </button>
+                          {emp.id !== currentUser?.id && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost btn-sm"
+                              style={{ color: 'var(--red)' }}
+                              onClick={() => handleDeleteEmployee(emp)}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -1065,15 +1198,15 @@ export default function AdminDashboard() {
         </>
       )}
 
-      {/* Add Employee Modal */}
+      {/* Add Employee / Admin Modal */}
       {addModalOpen && (
         <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && setAddModalOpen(false)}>
           <div className="modal-box">
-            <h2 className="modal-title">Add New Employee</h2>
+            <h2 className="modal-title">Add New Staff / Admin</h2>
             {inviteMessage ? (
               <div>
                 <div className="banner green" style={{ padding: '10px 12px' }}>
-                  Employee created! Copy and send the credentials message below:
+                  Account created! Copy and send the credentials message below:
                 </div>
                 <div className="copy-box">{inviteMessage}</div>
                 <div className="modal-actions">
@@ -1088,6 +1221,13 @@ export default function AdminDashboard() {
             ) : (
               <form onSubmit={handleCreateEmployee}>
                 {addError && <div className="banner red" style={{ padding: '10px 12px' }}>{addError}</div>}
+                <div className="form-group">
+                  <label className="form-label">Role</label>
+                  <select className="form-control" value={newRole} onChange={(e) => setNewRole(e.target.value)}>
+                    <option value="employee">Employee</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                </div>
                 <div className="form-group">
                   <label className="form-label">Full Name</label>
                   <input
@@ -1215,6 +1355,58 @@ export default function AdminDashboard() {
                 <Check size={15} /> Approve
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin Apply for Leave Modal */}
+      {myLeaveModalOpen && (
+        <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && setMyLeaveModalOpen(false)}>
+          <div className="modal-box">
+            <h2 className="modal-title">Apply for Leave</h2>
+            {myLeaveError && <div className="banner red" style={{ padding: '10px 12px' }}>{myLeaveError}</div>}
+            <form onSubmit={handleAdminApplyLeave}>
+              <div className="form-grid-2">
+                <div className="form-group">
+                  <label className="form-label">From Date</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    min={localToday()}
+                    value={myLeaveStart}
+                    onChange={(e) => setMyLeaveStart(e.target.value)}
+                  />
+                </div>
+                <div className="form-group">
+                  <label className="form-label">To Date</label>
+                  <input
+                    type="date"
+                    className="form-control"
+                    min={myLeaveStart || localToday()}
+                    value={myLeaveEnd}
+                    onChange={(e) => setMyLeaveEnd(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="form-group">
+                <label className="form-label">Remarks / Reason</label>
+                <textarea
+                  className="form-control"
+                  rows={3}
+                  value={myLeaveRemarks}
+                  onChange={(e) => setMyLeaveRemarks(e.target.value)}
+                  placeholder="Explain why you need leave…"
+                />
+              </div>
+              <div className="modal-actions">
+                <button type="button" className="btn btn-ghost" onClick={() => setMyLeaveModalOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={mySubmittingLeave}>
+                  {mySubmittingLeave ? 'Submitting…' : 'Submit Application'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

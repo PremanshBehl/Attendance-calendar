@@ -19,16 +19,13 @@ async function listEmployees(req, res, next) {
     await finalizeExpiredLeaves();
     const todayISO = localToday();
 
-    const employees = await User.find({ role: 'employee' })
-      .sort({ createdAt: -1, name: 1 })
-      .lean();
-
+    const users = await User.find({}).sort({ role: 1, createdAt: -1, name: 1 }).lean();
     const allRecords = await AttendanceRecord.find({}).lean();
     const approvedLeaves = await LeaveApplication.find({ status: 'approved' }).lean();
 
-    const result = employees.map((emp) => {
-      const empIdStr = emp._id.toString();
-      const recs = allRecords.filter((r) => r.userId.toString() === empIdStr);
+    const result = users.map((u) => {
+      const uidStr = u._id.toString();
+      const recs = allRecords.filter((r) => r.userId.toString() === uidStr);
       const todayRec = recs.find((r) => r.date === todayISO);
 
       const presentCount = recs.filter((r) => r.status === 'present').length;
@@ -36,14 +33,14 @@ async function listEmployees(req, res, next) {
       const totalMarked = presentCount + absentCount;
       const attendanceRate = totalMarked > 0 ? Math.round((presentCount / totalMarked) * 100) : 0;
 
-      const empApprovedLeaves = approvedLeaves.filter((l) => l.userId.toString() === empIdStr);
-      const approvedLeaveDays = empApprovedLeaves.reduce(
+      const userApprovedLeaves = approvedLeaves.filter((l) => l.userId.toString() === uidStr);
+      const approvedLeaveDays = userApprovedLeaves.reduce(
         (sum, l) => sum + enumerateDates(l.startDate, l.endDate).length,
         0
       );
 
       return {
-        ...sanitizeUser(emp),
+        ...sanitizeUser(u),
         todayStatus: todayRec ? todayRec.status : null,
         todayWorkMode: todayRec ? todayRec.workMode : null,
         stats: {
@@ -64,10 +61,11 @@ async function listEmployees(req, res, next) {
 
 async function createEmployee(req, res, next) {
   try {
-    const { name, username, password } = req.body || {};
+    const { name, username, password, role } = req.body || {};
     const cleanName = String(name || '').trim();
     const rawUser = String(username || '').trim().toLowerCase();
     const rawPassword = String(password || '').trim();
+    const cleanRole = role === 'admin' ? 'admin' : 'employee';
 
     if (!cleanName) {
       return res.status(400).json({ error: 'Full name is required.' });
@@ -94,7 +92,7 @@ async function createEmployee(req, res, next) {
       name: cleanName,
       username: cleanUser,
       passwordHash: hashPassword(plainPassword),
-      role: 'employee',
+      role: cleanRole,
       createdDate: localToday(),
     });
 
@@ -110,10 +108,22 @@ async function createEmployee(req, res, next) {
 async function deleteEmployee(req, res, next) {
   try {
     const { id } = req.params;
-    const target = await User.findById(id);
-    if (!target || target.role !== 'employee') {
-      return res.status(404).json({ error: 'Employee not found.' });
+    if (id === req.user.id) {
+      return res.status(400).json({ error: 'You cannot delete your own account.' });
     }
+
+    const target = await User.findById(id);
+    if (!target) {
+      return res.status(404).json({ error: 'User not found.' });
+    }
+
+    if (target.role === 'admin') {
+      const adminCount = await User.countDocuments({ role: 'admin' });
+      if (adminCount <= 1) {
+        return res.status(400).json({ error: 'Cannot delete the last remaining admin.' });
+      }
+    }
+
     await AttendanceRecord.deleteMany({ userId: target._id });
     await LeaveApplication.deleteMany({ userId: target._id });
     await target.deleteOne();
@@ -132,8 +142,8 @@ async function resetEmployeePassword(req, res, next) {
     }
 
     const target = await User.findById(id);
-    if (!target || target.role !== 'employee') {
-      return res.status(404).json({ error: 'Employee not found.' });
+    if (!target) {
+      return res.status(404).json({ error: 'User not found.' });
     }
 
     const plainPassword = rawPassword || generateTempPassword(8);
