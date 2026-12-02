@@ -93,23 +93,6 @@ export default function LoginPage() {
             {submitting ? 'Signing in…' : 'Sign In'}
           </button>
         </form>
-
-        <div
-          style={{
-            marginTop: 22,
-            padding: '12px 14px',
-            background: 'rgba(14, 165, 233, 0.06)',
-            border: '1px solid rgba(14, 165, 233, 0.22)',
-            borderRadius: 10,
-            fontSize: '0.8rem',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <div style={{ fontWeight: 700, fontSize: '0.72rem', textTransform: 'uppercase', color: 'var(--text-muted)', marginBottom: 4 }}>
-            Default Admin Credentials
-          </div>
-          Username: <strong>admin</strong> &nbsp;|&nbsp; Password: <strong>admin123</strong>
-        </div>
       </div>
     </div>
   );
