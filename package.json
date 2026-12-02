@@ -1,0 +1,12 @@
+{
+  "name": "sapl-vision-attendance-mern",
+  "version": "2.0.0",
+  "description": "SAPL VISION Attendance System (React + Express + MongoDB)",
+  "scripts": {
+    "install:all": "cd backend && npm install && cd ../frontend && npm install",
+    "start:backend": "cd backend && npm start",
+    "dev:backend": "cd backend && npm run dev",
+    "dev:frontend": "cd frontend && npm run dev",
+    "build:frontend": "cd frontend && npm run build"
+  }
+}
